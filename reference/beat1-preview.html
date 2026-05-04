@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JDUB-404 — sampler preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@500;600;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --led-green:  #7CFC00;  --led-green-soft:  rgba(124,252,0,0.45);
+    --led-red:    #ff3a3a;  --led-red-soft:    rgba(255,58,58,0.45);
+    --led-yellow: #ffd11a;  --led-yellow-soft: rgba(255,209,26,0.45);
+    --led-blue:   #1ec8ff;  --led-blue-soft:   rgba(30,200,255,0.45);
+    --rec: #ff2a2a;
+    --body-1: #2c2c2e;
+    --body-2: #0e0e10;
+    --pad-1: #1a1a1c;
+    --pad-2: #06060a;
+    --label: #b0b0b4;
+    --label-dim: #6a6a6e;
+    --screen-bg: #0a2418;
+    --screen-fg: #6dffaa;
+    --knob-hi:  #9a3a3a;
+    --knob-mid: #5a1c1c;
+    --knob-low: #2a0a0a;
+    --knob-edge: #150505;
+  }
+
+  html, body {
+    background: #050505; color: #fff;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0.04; z-index: 1;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  .hero {
+    position: relative; z-index: 2; min-height: 100vh;
+    display: flex; align-items: center; padding: 5rem 2rem 3rem;
+  }
+  .container {
+    width: 100%; max-width: 1400px; margin: 0 auto;
+    display: grid; grid-template-columns: auto 1fr; gap: 4rem; align-items: center;
+  }
+  /* Stack layout below 1200 (device on top — matches "tap then scroll" workflow) */
+  @media (max-width: 1199px) {
+    .container { grid-template-columns: 1fr; gap: 2rem; justify-items: center; }
+    .hero-copy { text-align: center; }
+    .hero { padding: 4.5rem 1.5rem 2rem; }
+  }
+  @media (max-width: 767px) {
+    .container { gap: 1.5rem; }
+    .hero { padding: 4rem 1rem 2rem; }
+  }
+  @media (max-width: 479px) {
+    .hero { padding: 3.5rem 0.75rem 1.5rem; }
+  }
+
+  /* ==========================================
+     RESPONSIVE SCALING SYSTEM
+     Calibrated per common viewport sizes:
+     - 1800px+ (4K, big monitors): 1.0 = full 560×858 (real SP-404 size)
+     - 1500-1799 (27" monitors):    0.9 = 504×772
+     - 1280-1499 (1440p, 27"):     0.82 = 459×704  ← desktop default
+     - 1024-1279 (1366 laptop):    0.78 = 437×669  ← stacks here, hero copy moves below
+     - 768-1023 (tablets):          0.7 = 392×600
+     - 480-767  (phone landscape): 0.62 = 347×532
+     - 360-479  (iPhone SE etc):   0.54 = 302×462
+     - <360     (very narrow):     0.48 = 269×412
+     ========================================== */
+  .device-stage {
+    --scale: 1;
+    width: calc(560px * var(--scale));
+    height: calc(896px * var(--scale));
+    position: relative;
+    flex-shrink: 0;
+  }
+  @media (max-width: 1799px) { .device-stage { --scale: 0.9; } }
+  @media (max-width: 1499px) { .device-stage { --scale: 0.82; } }
+  @media (max-width: 1279px) { .device-stage { --scale: 0.78; } }
+  @media (max-width: 1023px) { .device-stage { --scale: 0.7; } }
+  @media (max-width: 767px)  { .device-stage { --scale: 0.62; } }
+  @media (max-width: 479px)  { .device-stage { --scale: 0.54; } }
+  @media (max-width: 359px)  { .device-stage { --scale: 0.48; } }
+
+  /* ==========================================
+     DEVICE — base 560×858 (renders 1:1, scaled by parent transform)
+     ========================================== */
+  .device-frame {
+    position: absolute;
+    top: 0; left: 0;
+    width: 560px;
+    padding-bottom: 38px;
+    transform-origin: top left;
+    transform: scale(var(--scale));
+  }
+
+  .device {
+    width: 560px;
+    height: 858px;
+    position: relative;
+    --bank-led: var(--led-green);
+    --bank-led-soft: var(--led-green-soft);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 5%),
+      linear-gradient(160deg, var(--body-1) 0%, #1a1a1c 30%, var(--body-2) 100%);
+    border-radius: 24px;
+    padding: 20px 22px 18px 22px;
+    box-shadow:
+      0 50px 120px rgba(0,0,0,0.78),
+      0 10px 36px rgba(0,0,0,0.65),
+      inset 0 2px 0 rgba(255,255,255,0.13),
+      inset 0 -3px 0 rgba(0,0,0,0.7);
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .device[data-bank="A"] { --bank-led: var(--led-green);  --bank-led-soft: var(--led-green-soft); }
+  .device[data-bank="B"] { --bank-led: var(--led-yellow); --bank-led-soft: var(--led-yellow-soft); }
+  .device[data-bank="C"] { --bank-led: var(--led-red);    --bank-led-soft: var(--led-red-soft); }
+  .device[data-bank="D"] { --bank-led: var(--led-blue);   --bank-led-soft: var(--led-blue-soft); }
+
+  .device::before {
+    content: ''; position: absolute; inset: 0; border-radius: 24px;
+    pointer-events: none; opacity: 0.13; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.8' numOctaves='1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* Header */
+  .brand-header {
+    height: 24px;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 8px;
+    position: relative; z-index: 2;
+  }
+  .brand-header .brand-name {
+    font-size: 18px; letter-spacing: 5px;
+    color: rgba(255,255,255,0.94); font-weight: 900;
+  }
+  .brand-header .model-name {
+    font-size: 11px; letter-spacing: 2.5px;
+    color: rgba(255,255,255,0.35); font-weight: 700;
+  }
+
+  /* Knobs */
+  .knob-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 10px; height: 90px; padding: 6px 10px 0;
+    position: relative; z-index: 2;
+  }
+  .knob-cell {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px;
+  }
+  .knob {
+    --rot: -135deg;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 25%,
+      var(--knob-hi) 0%, var(--knob-mid) 38%, var(--knob-low) 75%, var(--knob-edge) 100%);
+    box-shadow:
+      inset 0 2px 0 rgba(255,200,180,0.18),
+      inset 0 -2px 3px rgba(0,0,0,0.7),
+      0 2px 4px rgba(0,0,0,0.85),
+      0 0 0 1px rgba(0,0,0,0.5);
+    position: relative; cursor: ns-resize; touch-action: none;
+    transition: box-shadow 200ms;
+  }
+  .knob:hover {
+    box-shadow:
+      inset 0 2px 0 rgba(255,210,190,0.22),
+      inset 0 -2px 3px rgba(0,0,0,0.7),
+      0 2px 4px rgba(0,0,0,0.85),
+      0 0 14px rgba(160,72,72,0.55);
+  }
+  .knob::after {
+    content: ''; position: absolute; top: 6px; left: 50%;
+    width: 2.5px; height: 12px;
+    background: rgba(245,210,190,0.85);
+    border-radius: 1.5px;
+    transform-origin: 50% 19px;
+    transform: translateX(-50%) rotate(var(--rot));
+    box-shadow: 0 0 3px rgba(245,210,190,0.5);
+  }
+  .knob.active::after {
+    background: var(--bank-led);
+    box-shadow: 0 0 6px var(--bank-led-soft);
+  }
+  .knob-label {
+    font-size: 11px; color: var(--label);
+    letter-spacing: 1px; font-weight: 700;
+    text-transform: uppercase; line-height: 1;
+  }
+
+  /* LCD */
+  .lcd-frame {
+    background: linear-gradient(180deg, #050505, #0a0a0a);
+    border-radius: 5px; padding: 5px;
+    box-shadow: inset 0 3px 8px rgba(0,0,0,0.9);
+    height: 120px;
+    position: relative; z-index: 2;
+  }
+  .lcd {
+    width: 100%; height: 100%;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(109,255,170,0.08) 0%, transparent 50%),
+      var(--screen-bg);
+    border-radius: 2px; padding: 9px 18px;
+    display: flex; flex-direction: column;
+    gap: 4px;
+    position: relative; overflow: hidden;
+  }
+  .lcd::after {
+    content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom,
+      transparent 0, transparent 3px,
+      rgba(0,0,0,0.2) 3px, rgba(0,0,0,0.2) 4px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lcd-line {
+    color: var(--screen-fg);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px; letter-spacing: 1px;
+    text-shadow: 0 0 5px rgba(109,255,170,0.7);
+    position: relative; z-index: 1; line-height: 1;
+    height: 16px; flex: none;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .lcd-line.dim { opacity: 0.6; }
+  .lcd-line .blink { animation: blink 1.2s steps(2) infinite; }
+  .lcd-line .center-group { display: flex; align-items: center; gap: 10px; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .rec-dot {
+    color: var(--led-red);
+    font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
+    text-shadow: 0 0 6px rgba(255,58,58,0.6);
+    display: none;
+  }
+  .rec-dot.active {
+    display: inline;
+    animation: blink 0.7s steps(2) infinite;
+  }
+
+  .lcd-text-big {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 5px;
+    color: var(--screen-fg);
+    text-shadow: 0 0 8px rgba(109,255,170,0.7), 0 0 16px rgba(109,255,170,0.4);
+    position: relative;
+    z-index: 1;
+    line-height: 1;
+    min-height: 0;
+  }
+
+  /* Buttons */
+  .btn {
+    --my-led: var(--label);
+    --my-led-soft: rgba(255,255,255,0.1);
+    position: relative;
+    background: linear-gradient(180deg, #1c1c1e, #0a0a0c);
+    border: 1px solid rgba(255,255,255,0.04);
+    border-radius: 5px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), inset 0 -1px 0 rgba(0,0,0,0.5), 0 1px 0 rgba(0,0,0,0.6);
+    color: var(--label);
+    letter-spacing: 1px; font-weight: 700;
+    font-family: 'Inter', sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; text-transform: uppercase;
+    line-height: 1; padding: 0 4px;
+    -webkit-tap-highlight-color: transparent;
+    transition: all 120ms;
+  }
+  .btn:hover { color: #fff; }
+  .btn.c-red    { --my-led: var(--led-red);    --my-led-soft: var(--led-red-soft); }
+  .btn.c-yellow { --my-led: var(--led-yellow); --my-led-soft: var(--led-yellow-soft); }
+  .btn.c-blue   { --my-led: var(--led-blue);   --my-led-soft: var(--led-blue-soft); }
+  .btn.c-green  { --my-led: var(--led-green);  --my-led-soft: var(--led-green-soft); }
+  .btn.c-red::after, .btn.c-yellow::after, .btn.c-blue::after, .btn.c-green::after {
+    content: ''; position: absolute;
+    top: 4px; right: 4px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--my-led);
+    opacity: 0.35;
+    transition: all 220ms;
+  }
+  .btn:active, .btn.flash {
+    background: linear-gradient(180deg, #2a2a2e, #1a1a1e);
+    color: var(--my-led);
+    box-shadow: inset 0 0 12px var(--my-led-soft);
+  }
+  .btn.toggled {
+    color: var(--my-led);
+    background:
+      radial-gradient(ellipse at center, rgba(255,255,255,0.06) 0%, transparent 60%),
+      linear-gradient(180deg, #1c1c1f, #08080a);
+    box-shadow:
+      inset 0 0 16px var(--my-led-soft),
+      inset 0 1px 0 rgba(255,255,255,0.1),
+      0 0 10px var(--my-led-soft);
+    text-shadow: 0 0 6px var(--my-led-soft);
+  }
+  .btn.toggled.c-red::after, .btn.toggled.c-yellow::after,
+  .btn.toggled.c-blue::after, .btn.toggled.c-green::after {
+    opacity: 1;
+    box-shadow: 0 0 6px var(--my-led-soft), 0 0 12px var(--my-led-soft);
+  }
+
+  .fx-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 7px; height: 30px;
+    position: relative; z-index: 2;
+  }
+  .fx-row .btn { font-size: 12px; }
+
+  .mode-row {
+    display: grid;
+    grid-template-columns: 0.5fr 0.5fr 1fr 1fr 1fr 1fr 1.1fr 1fr;
+    gap: 5px; height: 28px;
+    position: relative; z-index: 2;
+  }
+  .mode-row .btn { font-size: 11px; }
+
+  .pad-area {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 54px;
+    gap: 9px;
+    position: relative; z-index: 2;
+  }
+  .pad-well {
+    background: linear-gradient(180deg, rgba(0,0,0,0.5), rgba(0,0,0,0.3));
+    border-radius: 7px; padding: 12px;
+    box-shadow: inset 0 3px 8px rgba(0,0,0,0.7);
+  }
+  .pad-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 10px; height: 100%;
+  }
+  .pad {
+    position: relative;
+    background:
+      radial-gradient(ellipse at 30% 25%, rgba(255,255,255,0.07) 0%, transparent 50%),
+      linear-gradient(145deg, var(--pad-1), var(--pad-2));
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 7px;
+    cursor: pointer;
+    transition: transform 60ms ease-out, box-shadow 220ms ease-out, background 220ms ease-out, border-color 150ms;
+    box-shadow:
+      inset 0 2px 0 rgba(255,255,255,0.1),
+      inset 0 -3px 0 rgba(0,0,0,0.6),
+      0 3px 5px rgba(0,0,0,0.5);
+    -webkit-tap-highlight-color: transparent; user-select: none; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; padding: 4px;
+  }
+  .pad::before {
+    content: ''; position: absolute; inset: 0;
+    background-image: radial-gradient(circle, rgba(255,255,255,0.05) 1.5px, transparent 1.5px);
+    background-size: 9px 9px; pointer-events: none; opacity: 0.5;
+  }
+  .pad-num { font-size: 18px; color: rgba(255,255,255,0.3); font-weight: 700; line-height: 1; z-index: 1; transition: all 220ms; }
+  .pad-label {
+    font-size: 14px; color: rgba(255,255,255,0.55); font-weight: 700;
+    letter-spacing: 0.7px; line-height: 1; z-index: 1; text-transform: uppercase;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    transition: color 220ms;
+  }
+  .pad:hover { background: linear-gradient(145deg, #232326, #131316); }
+  .pad:hover .pad-num { color: rgba(255,255,255,0.5); }
+  .pad:hover .pad-label { color: rgba(255,255,255,0.85); }
+  .pad.active {
+    transform: scale(0.93);
+    background:
+      radial-gradient(ellipse at center, var(--bank-led-soft) 0%, transparent 70%),
+      linear-gradient(145deg, #1c1c1f, #08080a);
+    box-shadow:
+      inset 0 0 36px var(--bank-led-soft),
+      inset 0 2px 0 var(--bank-led-soft),
+      0 0 28px var(--bank-led-soft);
+  }
+  .pad.active .pad-num, .pad.active .pad-label {
+    color: var(--bank-led); text-shadow: 0 0 10px var(--bank-led-soft);
+  }
+  .pad.has-sample {
+    background:
+      radial-gradient(ellipse at 30% 25%, rgba(255,209,26,0.07) 0%, transparent 55%),
+      linear-gradient(145deg, #1f1d18, #0a0907);
+    border-color: rgba(255,209,26,0.2);
+  }
+  .pad.has-sample .pad-num {
+    color: rgba(255,209,26,0.55);
+  }
+  .pad.has-sample .pad-label {
+    color: rgba(255,255,255,0.92);
+    font-weight: 800;
+    text-shadow: 0 0 4px rgba(255,209,26,0.15);
+  }
+  .pad.has-sample::after {
+    content: ''; position: absolute; top: 6px; right: 6px;
+    width: 8px; height: 8px;
+    border-radius: 50%; background: var(--led-yellow);
+    box-shadow: 0 0 8px var(--led-yellow), 0 0 14px var(--led-yellow-soft);
+  }
+  /* Hint on empty pads — only on hover */
+  .pad:not(.has-sample):hover {
+    border-color: rgba(255,209,26,0.25);
+  }
+  .pad.held {
+    box-shadow: inset 0 0 24px var(--bank-led-soft), 0 0 14px var(--bank-led-soft);
+  }
+  .pad.held .pad-num, .pad.held .pad-label { color: var(--bank-led); }
+  .pad.drop-target {
+    border-color: var(--bank-led);
+    box-shadow: inset 0 0 28px var(--bank-led-soft), 0 0 20px var(--bank-led-soft);
+  }
+
+  .side-buttons {
+    display: grid; grid-template-rows: repeat(3, 1fr);
+    gap: 10px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.5), rgba(0,0,0,0.3));
+    border-radius: 7px;
+    padding: 12px 7px;
+    box-shadow: inset 0 3px 8px rgba(0,0,0,0.7);
+  }
+  .side-buttons .btn { font-size: 13px; font-weight: 800; border-radius: 5px; letter-spacing: 0.5px; }
+  .side-buttons .btn::after { width: 7px; height: 7px; top: 5px; right: 5px; }
+
+  .bank-indicators {
+    display: flex; justify-content: center; gap: 14px;
+    height: 20px; align-items: center;
+    position: relative; z-index: 2;
+  }
+  .bank-led {
+    --led: var(--label-dim);
+    --led-soft: rgba(0,0,0,0);
+    display: flex; align-items: center; gap: 7px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    padding: 4px 7px; border-radius: 4px;
+    transition: background 150ms;
+  }
+  .bank-led[data-bank="A"] { --led: var(--led-green);  --led-soft: var(--led-green-soft); }
+  .bank-led[data-bank="B"] { --led: var(--led-yellow); --led-soft: var(--led-yellow-soft); }
+  .bank-led[data-bank="C"] { --led: var(--led-red);    --led-soft: var(--led-red-soft); }
+  .bank-led[data-bank="D"] { --led: var(--led-blue);   --led-soft: var(--led-blue-soft); }
+  .bank-led:hover { background: rgba(255,255,255,0.04); }
+  .bank-led .dot {
+    width: 9px; height: 9px;
+    border-radius: 50%; background: #2a2a2c;
+    box-shadow: inset 0 0 2px rgba(0,0,0,0.7);
+    transition: all 220ms;
+  }
+  .bank-led .letter {
+    font-size: 12px; color: var(--label-dim);
+    font-weight: 700; letter-spacing: 1px;
+    transition: color 220ms;
+  }
+  .bank-led.active .dot { background: var(--led); box-shadow: 0 0 7px var(--led), 0 0 14px var(--led-soft); }
+  .bank-led.active .letter { color: var(--led); text-shadow: 0 0 7px var(--led-soft); }
+
+  .device-footer {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    text-align: center; font-size: 13px;
+    color: rgba(255,255,255,0.18);
+    letter-spacing: 5px; font-weight: 700;
+  }
+  .device-footer .accent { color: rgba(255,255,255,0.35); margin: 0 4px; }
+
+  /* Hero copy */
+  .hero-copy h1 {
+    font-family: 'Anton', sans-serif;
+    font-size: clamp(2.25rem, 5.5vw, 5rem);
+    line-height: 0.88; letter-spacing: -0.01em;
+    margin-bottom: 1.5rem; text-transform: uppercase;
+  }
+  .hero-copy h1 span { display: block; }
+  .hero-copy h1 .accent { color: var(--led-green); text-shadow: 0 0 30px var(--led-green-soft); }
+  .hero-copy p {
+    font-size: 0.875rem; color: #888;
+    margin-bottom: 1.75rem; max-width: 36ch; line-height: 1.6;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .hero-copy .shop {
+    display: inline-block; color: #fff; text-decoration: none;
+    font-size: 0.875rem; letter-spacing: 0.15em; font-weight: 700;
+    border-bottom: 2px solid #fff; padding-bottom: 4px;
+    transition: all 200ms; font-family: 'Share Tech Mono', monospace;
+  }
+  .hero-copy .shop:hover { color: var(--led-green); border-color: var(--led-green); }
+
+  .help {
+    position: fixed; bottom: 1.25rem; left: 1.5rem;
+    font-size: 0.7rem; color: #444;
+    letter-spacing: 0.05em; z-index: 5; line-height: 1.7;
+    font-family: 'Share Tech Mono', monospace;
+    max-width: 460px;
+  }
+  .help span { color: var(--led-green); opacity: 0.7; }
+  @media (max-width: 900px) { .help { display: none; } }
+
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 1.25rem 2rem;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.75rem; letter-spacing: 0.1em; z-index: 10; color: #888;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .topbar .logo { color: #fff; font-weight: 700; letter-spacing: 0.2em; }
+  @media (max-width: 767px) {
+    .topbar { padding: 1rem 1.25rem; font-size: 0.7rem; }
+  }
+  @media (max-width: 479px) {
+    .topbar > div:last-child { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pad.active { transform: none; }
+    .lcd-line .blink, .rec-dot.active { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">GAME CLOTHING</div>
+  <div>SINCE 2005 / MORIOKA</div>
+</div>
+
+<section class="hero">
+  <div class="container">
+
+    <div class="device-stage">
+      <div class="device-frame">
+        <div class="device" id="device" data-bank="A">
+
+          <div class="brand-header">
+            <span class="brand-name">JDUB-404</span>
+            <span class="model-name">BEAT-1 / MK1</span>
+          </div>
+
+          <div class="knob-row">
+            <div class="knob-cell"><div class="knob" data-knob="vol" data-value="0.7"></div><div class="knob-label">VOL</div></div>
+            <div class="knob-cell"><div class="knob" data-knob="tone" data-value="1.0"></div><div class="knob-label">TONE</div></div>
+            <div class="knob-cell"><div class="knob" data-knob="mix" data-value="0.5"></div><div class="knob-label">MIX</div></div>
+            <div class="knob-cell"><div class="knob" data-knob="pitch" data-value="0.5"></div><div class="knob-label">PITCH</div></div>
+          </div>
+
+          <div class="lcd-frame">
+            <div class="lcd">
+              <div class="lcd-line dim">
+                <span>BANK <span id="scrBank">A</span> · <span id="scrCat">DRUMS</span></span>
+                <div class="center-group">
+                  <span class="rec-dot" id="recDot">● REC</span>
+                  <span class="blink">▶</span>
+                </div>
+              </div>
+              <div class="lcd-text-big">GAME-TAK</div>
+              <div class="lcd-line dim">
+                <span id="scrInfo">12 PADS</span>
+                <span><span id="scrBpm">92.5</span> BPM</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fx-row">
+            <button class="btn c-yellow" data-fx="filter">FILTER</button>
+            <button class="btn c-blue"   data-fx="delay">DELAY</button>
+            <button class="btn c-green"  data-fx="reverb">REVERB</button>
+            <button class="btn c-red"    data-fx="drive">DRIVE</button>
+          </div>
+          <div class="fx-row">
+            <button class="btn c-yellow" data-fx="lofi">LO-FI</button>
+            <button class="btn c-red"    data-fx="comp">COMP</button>
+            <button class="btn c-blue"   data-fx="tape">TAPE</button>
+            <button class="btn c-green"  data-fx="wide">WIDE</button>
+          </div>
+
+          <div class="mode-row">
+            <button class="btn"          data-action="bank-prev">◀</button>
+            <button class="btn"          data-action="bank-next">▶</button>
+            <button class="btn c-yellow" data-action="load">LOAD</button>
+            <button class="btn c-blue"   data-action="hold">HOLD</button>
+            <button class="btn"          data-action="cue">CUE</button>
+            <button class="btn c-red"    data-action="tap">TAP</button>
+            <button class="btn c-green"  data-action="start">▶ PLAY</button>
+            <button class="btn c-green"  data-action="rec">REC</button>
+          </div>
+
+          <div class="pad-area">
+            <div class="pad-well">
+              <div class="pad-grid" id="padGrid">
+                <button class="pad" data-id="1"  data-key="q"><span class="pad-num">01</span><span class="pad-label">KICK</span></button>
+                <button class="pad" data-id="2"  data-key="w"><span class="pad-num">02</span><span class="pad-label">SNARE</span></button>
+                <button class="pad" data-id="3"  data-key="e"><span class="pad-num">03</span><span class="pad-label">CLAP</span></button>
+                <button class="pad" data-id="4"  data-key="r"><span class="pad-num">04</span><span class="pad-label">HAT</span></button>
+                <button class="pad" data-id="5"  data-key="a"><span class="pad-num">05</span><span class="pad-label">OPEN</span></button>
+                <button class="pad" data-id="6"  data-key="s"><span class="pad-num">06</span><span class="pad-label">RIDE</span></button>
+                <button class="pad" data-id="7"  data-key="d"><span class="pad-num">07</span><span class="pad-label">RIM</span></button>
+                <button class="pad" data-id="8"  data-key="f"><span class="pad-num">08</span><span class="pad-label">TOM</span></button>
+                <button class="pad" data-id="9"  data-key="z"><span class="pad-num">09</span><span class="pad-label">PERC</span></button>
+                <button class="pad" data-id="10" data-key="x"><span class="pad-num">10</span><span class="pad-label">CYM</span></button>
+                <button class="pad" data-id="11" data-key="c"><span class="pad-num">11</span><span class="pad-label">808</span></button>
+                <button class="pad" data-id="12" data-key="v"><span class="pad-num">12</span><span class="pad-label">FX</span></button>
+              </div>
+            </div>
+            <div class="side-buttons">
+              <button class="btn c-red"    data-mod="roll">ROLL</button>
+              <button class="btn c-yellow" data-mod="rev">REV</button>
+              <button class="btn c-blue"   data-mod="half">1/2</button>
+            </div>
+          </div>
+
+          <div class="bank-indicators">
+            <div class="bank-led active" data-bank="A"><div class="dot"></div><div class="letter">A</div></div>
+            <div class="bank-led" data-bank="B"><div class="dot"></div><div class="letter">B</div></div>
+            <div class="bank-led" data-bank="C"><div class="dot"></div><div class="letter">C</div></div>
+            <div class="bank-led" data-bank="D"><div class="dot"></div><div class="letter">D</div></div>
+          </div>
+
+        </div>
+        <div class="device-footer"><span>JDUB-404</span><span class="accent">·</span><span>BEAT-1</span><span class="accent">·</span><span>MK1</span></div>
+      </div>
+    </div>
+
+    <div class="hero-copy">
+      <h1>
+        <span>FROM</span>
+        <span>MORIOKA,</span>
+        <span class="accent">SINCE 2005.</span>
+      </h1>
+      <p>盛岡発、20年。ヒップホップカルチャーと共に育ったストリートウェア。</p>
+      <a href="#" class="shop">SHOP NOW →</a>
+    </div>
+
+  </div>
+</section>
+
+<input type="file" id="fileInput" accept="audio/*" multiple style="display:none">
+
+<div class="help">
+  <span>DROP MP3 ON ANY PAD</span> = load that beat to that pad &nbsp;·&nbsp; <span>LOAD</span> = batch load to pads 1-N<br>
+  PADS: Q W E R / A S D F / Z X C V &nbsp;·&nbsp; BANKS: 1 2 3 4 &nbsp;·&nbsp; <span>CUE</span>: stop all
+</div>
+
+<script>
+(() => {
+  const PRELOADED_SAMPLES = {
+    // 'A:1': { url: '/sounds/your-beat-1.mp3', label: 'BEAT 1' },
+  };
+
+  const BANK_LABELS = {
+    A: ['KICK','SNARE','CLAP','HAT','OPEN','RIDE','RIM','TOM','PERC','CYM','808','FX'],
+    B: ['AAH','OOH','EH','AY','UH','HEY','WHAT','YEAH','STOP','GO','ONE','TWO'],
+    C: ['SCRT','RISE','FALL','SWP','WHSH','ZAP','POP','HIT','GLCH','TAPE','HISS','SLAM'],
+    D: ['C2','D2','E2','F2','G2','A2','B2','C3','D3','E3','F3','G3'],
+  };
+  const BANK_CATS = { A: 'DRUMS', B: 'VOX', C: 'SFX', D: 'TONES' };
+  const BANK_IDS = ['A','B','C','D'];
+
+  const state = {
+    bank: 'A', bpm: 92.5,
+    knobs: { vol: 0.7, tone: 1.0, mix: 0.5, pitch: 0.5 },
+    fx: { filter: false, delay: false, reverb: false, drive: false, lofi: false, comp: false, tape: false, wide: false },
+    mods: { roll: false, rev: false, half: false },
+    holdMode: false, heldPads: new Set(),
+    tapTimes: [], demoTimer: null,
+    customSamples: { A: new Map(), B: new Map(), C: new Map(), D: new Map() },
+    customLabels:  { A: new Map(), B: new Map(), C: new Map(), D: new Map() },
+    reversedCache: new WeakMap(),
+    recorder: null, recChunks: [], isRecording: false,
+  };
+
+  let ctx, masterGain, masterFilter, fxBus,
+      delayWet, reverbWet, driveWet, lofiWet, compWet, tapeWet, wideWet;
+
+  function makeNoise(duration) {
+    const len = Math.max(64, Math.floor(ctx.sampleRate * duration));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  function makeDistCurve(amount) {
+    const n = 4096; const c = new Float32Array(n); const k = amount;
+    for (let i = 0; i < n; i++) {
+      const x = i * 2 / n - 1;
+      c[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+    }
+    return c;
+  }
+
+  function initAudio() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass'; masterFilter.frequency.value = 20000;
+    masterGain = ctx.createGain(); masterGain.gain.value = state.knobs.vol;
+    masterFilter.connect(masterGain).connect(ctx.destination);
+
+    fxBus = ctx.createGain();
+    fxBus.connect(masterFilter);
+
+    const delay = ctx.createDelay(2.0); delay.delayTime.value = 0.28;
+    const dfb = ctx.createGain(); dfb.gain.value = 0.42;
+    delay.connect(dfb).connect(delay);
+    delayWet = ctx.createGain(); delayWet.gain.value = 0;
+    fxBus.connect(delay); delay.connect(delayWet).connect(masterFilter);
+
+    const reverb = ctx.createConvolver();
+    const irLen = ctx.sampleRate * 1.6;
+    const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.5);
+    }
+    reverb.buffer = ir;
+    reverbWet = ctx.createGain(); reverbWet.gain.value = 0;
+    fxBus.connect(reverb).connect(reverbWet).connect(masterFilter);
+
+    const drive = ctx.createWaveShaper();
+    drive.curve = makeDistCurve(40); drive.oversample = '4x';
+    driveWet = ctx.createGain(); driveWet.gain.value = 0;
+    fxBus.connect(drive).connect(driveWet).connect(masterFilter);
+
+    const lofiF = ctx.createBiquadFilter(); lofiF.type = 'lowpass'; lofiF.frequency.value = 3500;
+    const lofi = ctx.createWaveShaper();
+    const cc = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i/256*2-1; cc[i] = Math.round(x*8)/8; }
+    lofi.curve = cc;
+    lofiWet = ctx.createGain(); lofiWet.gain.value = 0;
+    fxBus.connect(lofiF).connect(lofi).connect(lofiWet).connect(masterFilter);
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -28; comp.knee.value = 6; comp.ratio.value = 12;
+    comp.attack.value = 0.005; comp.release.value = 0.1;
+    compWet = ctx.createGain(); compWet.gain.value = 0;
+    fxBus.connect(comp).connect(compWet).connect(masterFilter);
+
+    const tDelay = ctx.createDelay(0.05); tDelay.delayTime.value = 0.004;
+    const tLfo = ctx.createOscillator(); tLfo.frequency.value = 4.5;
+    const tLfoG = ctx.createGain(); tLfoG.gain.value = 0.0006;
+    tLfo.connect(tLfoG).connect(tDelay.delayTime);
+    const tShape = ctx.createWaveShaper(); tShape.curve = makeDistCurve(8);
+    tapeWet = ctx.createGain(); tapeWet.gain.value = 0;
+    fxBus.connect(tDelay).connect(tShape).connect(tapeWet).connect(masterFilter);
+    tLfo.start();
+
+    const wDelay = ctx.createDelay(0.05); wDelay.delayTime.value = 0.022;
+    const wLfo = ctx.createOscillator(); wLfo.frequency.value = 0.7;
+    const wLfoG = ctx.createGain(); wLfoG.gain.value = 0.005;
+    wLfo.connect(wLfoG).connect(wDelay.delayTime);
+    wideWet = ctx.createGain(); wideWet.gain.value = 0;
+    fxBus.connect(wDelay).connect(wideWet).connect(masterFilter);
+    wLfo.start();
+
+    loadPreloaded();
+  }
+
+  function ensureCtx() {
+    if (!ctx) initAudio();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  async function loadPreloaded() {
+    for (const [key, cfg] of Object.entries(PRELOADED_SAMPLES)) {
+      const [bank, padIdStr] = key.split(':');
+      const padId = parseInt(padIdStr);
+      try {
+        const res = await fetch(cfg.url);
+        const ab = await res.arrayBuffer();
+        const buf = await ctx.decodeAudioData(ab);
+        state.customSamples[bank].set(padId, buf);
+        if (cfg.label) state.customLabels[bank].set(padId, cfg.label.toUpperCase().slice(0, 8));
+      } catch (e) { console.warn('Preload failed:', cfg.url); }
+    }
+    refreshPadLabels();
+  }
+
+  // ============================================================
+  // DRUM SYNTHESIS
+  // ============================================================
+  function synthDrum(type, pitchAdj = 0, durMul = 1) {
+    const c = ctx; const t = c.currentTime; const detune = pitchAdj;
+    if (type === 'KICK') {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.08 * durMul);
+      try { o.detune.value = detune; } catch(e){}
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4 * durMul);
+      o.connect(g).connect(fxBus); o.start(t); o.stop(t + 0.4 * durMul + 0.05);
+      const cs = c.createBufferSource(); cs.buffer = makeNoise(0.005);
+      const cg = c.createGain();
+      cg.gain.setValueAtTime(0.25, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.008);
+      cs.connect(cg).connect(fxBus); cs.start(t);
+    }
+    else if (type === 'SNARE') {
+      const ns = c.createBufferSource(); ns.buffer = makeNoise(0.18 * durMul);
+      const nf = c.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 1200;
+      const ng = c.createGain();
+      ng.gain.setValueAtTime(0.4, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.15 * durMul);
+      ns.connect(nf).connect(ng).connect(fxBus); ns.start(t);
+      const o = c.createOscillator(); const og = c.createGain();
+      o.type = 'triangle'; o.frequency.value = 200;
+      try { o.detune.value = detune; } catch(e){}
+      og.gain.setValueAtTime(0.25, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08 * durMul);
+      o.connect(og).connect(fxBus); o.start(t); o.stop(t + 0.1 * durMul);
+    }
+    else if (type === 'CLAP') {
+      for (let i = 0; i < 3; i++) {
+        const off = i * 0.012;
+        const ns = c.createBufferSource(); ns.buffer = makeNoise(0.025);
+        const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1500; nf.Q.value = 1.4;
+        const ng = c.createGain();
+        ng.gain.setValueAtTime(0.32, t + off); ng.gain.exponentialRampToValueAtTime(0.001, t + off + 0.04);
+        ns.connect(nf).connect(ng).connect(fxBus); ns.start(t + off);
+      }
+      const fs = c.createBufferSource(); fs.buffer = makeNoise(0.18);
+      const ff = c.createBiquadFilter(); ff.type = 'bandpass'; ff.frequency.value = 1100;
+      const fg = c.createGain();
+      fg.gain.setValueAtTime(0.18, t + 0.04); fg.gain.exponentialRampToValueAtTime(0.001, t + 0.18 * durMul);
+      fs.connect(ff).connect(fg).connect(fxBus); fs.start(t + 0.04);
+    }
+    else if (type === 'HAT' || type === 'OPEN') {
+      const dur = type === 'HAT' ? 0.05 : 0.28;
+      const ns = c.createBufferSource(); ns.buffer = makeNoise(dur * durMul);
+      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur * durMul);
+      ns.connect(f).connect(g).connect(fxBus); ns.start(t);
+    }
+    else if (type === 'RIDE') {
+      const ns = c.createBufferSource(); ns.buffer = makeNoise(0.6 * durMul);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 5000; f.Q.value = 0.5;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55 * durMul);
+      ns.connect(f).connect(g).connect(fxBus); ns.start(t);
+    }
+    else if (type === 'RIM') {
+      const o = c.createOscillator(); const og = c.createGain();
+      o.type = 'square'; o.frequency.value = 320;
+      try { o.detune.value = detune; } catch(e){}
+      og.gain.setValueAtTime(0.3, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      o.connect(og).connect(fxBus); o.start(t); o.stop(t + 0.06);
+    }
+    else if (type === 'TOM') {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.frequency.setValueAtTime(180, t);
+      o.frequency.exponentialRampToValueAtTime(80, t + 0.15 * durMul);
+      try { o.detune.value = detune; } catch(e){}
+      g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4 * durMul);
+      o.connect(g).connect(fxBus); o.start(t); o.stop(t + 0.4 * durMul + 0.05);
+    }
+    else if (type === 'PERC') {
+      const car = c.createOscillator(); const mod = c.createOscillator();
+      const modGain = c.createGain();
+      car.frequency.value = 800; mod.frequency.value = 1400; modGain.gain.value = 600;
+      try { car.detune.value = detune; } catch(e){}
+      mod.connect(modGain).connect(car.frequency);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25 * durMul);
+      car.connect(g).connect(fxBus);
+      car.start(t); mod.start(t); car.stop(t + 0.3 * durMul); mod.stop(t + 0.3 * durMul);
+    }
+    else if (type === 'CYM') {
+      const ns = c.createBufferSource(); ns.buffer = makeNoise(1.0 * durMul);
+      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5500;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9 * durMul);
+      ns.connect(f).connect(g).connect(fxBus); ns.start(t);
+    }
+    else if (type === '808') {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.type = 'sine'; o.frequency.value = 50;
+      try { o.detune.value = detune; } catch(e){}
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.8 * durMul);
+      o.connect(g).connect(fxBus); o.start(t); o.stop(t + 0.85 * durMul);
+    }
+    else if (type === 'FX') {
+      const o = c.createOscillator(); const g = c.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(200, t);
+      o.frequency.exponentialRampToValueAtTime(2000, t + 0.3 * durMul);
+      try { o.detune.value = detune; } catch(e){}
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32 * durMul);
+      o.connect(g).connect(fxBus); o.start(t); o.stop(t + 0.35 * durMul);
+    }
+  }
+
+  const SIMPLE_BANKS = {
+    B: { wave: 'sawtooth', dur: 0.35, fc: 1400, freqs: [261, 293, 329, 349, 392, 440, 466, 523, 587, 659, 698, 783] },
+    C: { wave: 'noise',    dur: 0.22, fc: 2200, freqs: [200, 350, 600, 900, 1200, 1500, 1800, 2200, 2800, 3300, 4000, 5000] },
+    D: { wave: 'triangle', dur: 0.55, fc: 3500, freqs: [65, 73, 82, 87, 98, 110, 123, 131, 147, 165, 175, 196] },
+  };
+
+  function synthSimple(padId, pitchAdj, durMul, options = {}) {
+    const cfg = SIMPLE_BANKS[state.bank];
+    const c = ctx; const t = c.currentTime;
+    const f = cfg.freqs[padId - 1];
+    let src, srcF;
+    if (cfg.wave === 'noise') {
+      src = c.createBufferSource(); src.buffer = makeNoise(cfg.dur * durMul);
+      try { src.detune.value = pitchAdj; } catch(e){}
+      srcF = c.createBiquadFilter();
+      srcF.type = 'bandpass'; srcF.frequency.value = f * 2; srcF.Q.value = 4;
+    } else {
+      src = c.createOscillator();
+      src.type = cfg.wave; src.frequency.value = f;
+      try { src.detune.value = pitchAdj; } catch(e){}
+      srcF = c.createBiquadFilter();
+      srcF.type = 'lowpass'; srcF.frequency.value = cfg.fc;
+    }
+    const env = c.createGain();
+    if (options.loop) {
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+      src.connect(srcF).connect(env).connect(fxBus); src.start(t);
+      return { source: src, env };
+    }
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.18, t + 0.005);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + cfg.dur * durMul);
+    src.connect(srcF).connect(env).connect(fxBus);
+    src.start(t); src.stop(t + cfg.dur * durMul + 0.05);
+    return null;
+  }
+
+  function reverseBuffer(buf) {
+    if (state.reversedCache.has(buf)) return state.reversedCache.get(buf);
+    const newBuf = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const od = buf.getChannelData(ch); const nd = newBuf.getChannelData(ch);
+      for (let i = 0; i < od.length; i++) nd[i] = od[od.length - 1 - i];
+    }
+    state.reversedCache.set(buf, newBuf);
+    return newBuf;
+  }
+
+  function playCustomSample(buf, options = {}) {
+    const c = ctx; const t = c.currentTime;
+    const useBuf = state.mods.rev ? reverseBuffer(buf) : buf;
+    const src = c.createBufferSource();
+    src.buffer = useBuf; src.loop = !!options.loop;
+    src.playbackRate.value = state.mods.half ? 0.5 : 1.0;
+    try { src.detune.value = (state.knobs.pitch - 0.5) * 2400; } catch(e){}
+    const env = c.createGain(); env.gain.value = 0.55;
+    src.connect(env).connect(fxBus); src.start(t);
+    const obj = { source: src, env };
+    activeSamples.add(obj);
+    src.onended = () => activeSamples.delete(obj);
+    if (!options.loop) src.stop(t + (useBuf.duration / src.playbackRate.value) + 0.05);
+    return obj;
+  }
+
+  function playPad(padId, options = {}) {
+    ensureCtx();
+    const buf = state.customSamples[state.bank].get(padId);
+    if (buf) return playCustomSample(buf, options);
+    const pitchAdj = (state.knobs.pitch - 0.5) * 2400 + (state.mods.half ? -1200 : 0) + (state.mods.rev ? -200 : 0);
+    const durMul = state.mods.half ? 1.6 : 1.0;
+    if (state.bank === 'A') {
+      const drumType = BANK_LABELS.A[padId - 1];
+      synthDrum(drumType, pitchAdj, durMul);
+      return null;
+    }
+    return synthSimple(padId, pitchAdj, durMul, options);
+  }
+
+  let activeLoops = new Map();
+  let activeSamples = new Set();
+
+  function cueStopAll() {
+    if (!ctx) return;
+    // Stop all active sample playbacks (loaded MP3s)
+    activeSamples.forEach(obj => {
+      try {
+        obj.env.gain.cancelScheduledValues(ctx.currentTime);
+        obj.env.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+        setTimeout(() => { try { obj.source.stop(); } catch(e) {} }, 200);
+      } catch(e) {}
+    });
+    activeSamples.clear();
+    // Release all hold loops
+    Array.from(state.heldPads).forEach(stopHeld);
+    // Stop demo sequencer
+    if (state.demoTimer) {
+      clearInterval(state.demoTimer);
+      state.demoTimer = null;
+      document.querySelector('[data-action="start"]')?.classList.remove('toggled');
+    }
+    flashLcd('CUE — STOPPED');
+  }
+
+  function stopHeld(padId) {
+    const obj = activeLoops.get(padId);
+    if (obj && obj.source) {
+      try {
+        obj.env.gain.cancelScheduledValues(ctx.currentTime);
+        obj.env.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+        setTimeout(() => { try { obj.source.stop(); } catch(e) {} }, 200);
+      } catch(e) {}
+      activeLoops.delete(padId);
+    }
+    state.heldPads.delete(padId);
+    document.querySelector(`.pad[data-id="${padId}"]`)?.classList.remove('held');
+  }
+
+  function trigger(id) {
+    const padEl = document.querySelector(`.pad[data-id="${id}"]`);
+    if (!padEl) return;
+    padEl.classList.add('active');
+    setTimeout(() => padEl.classList.remove('active'), 180);
+    if (state.holdMode) {
+      if (state.heldPads.has(id)) stopHeld(id);
+      else {
+        ensureCtx();
+        const obj = playPad(id, { loop: true });
+        if (obj) activeLoops.set(id, obj);
+        state.heldPads.add(id);
+        padEl.classList.add('held');
+      }
+      return;
+    }
+    if (state.mods.roll) {
+      ensureCtx();
+      for (let i = 0; i < 4; i++) setTimeout(() => playPad(id), i * 55);
+      return;
+    }
+    try { playPad(id); } catch(e) { console.error(e); }
+  }
+
+  function shortLabel(name) {
+    return name.replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ').slice(0, 8).toUpperCase().trim();
+  }
+  async function loadAudioFile(file) {
+    const c = ensureCtx();
+    const ab = await file.arrayBuffer();
+    return await c.decodeAudioData(ab);
+  }
+  async function assignFileToPad(file, padId) {
+    try {
+      const buf = await loadAudioFile(file);
+      const label = shortLabel(file.name);
+      state.customSamples[state.bank].set(padId, buf);
+      state.customLabels[state.bank].set(padId, label);
+      const padEl = document.querySelector(`.pad[data-id="${padId}"]`);
+      if (padEl) {
+        padEl.classList.add('has-sample');
+        padEl.querySelector('.pad-label').textContent = label;
+      }
+      flashLcd(`LOADED → PAD ${String(padId).padStart(2,'0')}`);
+    } catch (e) { console.error(e); flashLcd('LOAD FAILED'); }
+  }
+
+  function refreshPadLabels() {
+    document.querySelectorAll('.pad').forEach(padEl => {
+      const id = parseInt(padEl.dataset.id);
+      const customLabel = state.customLabels[state.bank].get(id);
+      const defaultLabel = BANK_LABELS[state.bank][id - 1];
+      padEl.querySelector('.pad-label').textContent = customLabel || defaultLabel;
+      padEl.classList.toggle('has-sample', state.customSamples[state.bank].has(id));
+    });
+  }
+
+  const fileInput = document.getElementById('fileInput');
+  fileInput.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files).slice(0, 12);
+    if (!files.length) return;
+    ensureCtx();
+    flashLcd(`LOADING ${files.length} FILES`);
+    for (let i = 0; i < files.length; i++) await assignFileToPad(files[i], i + 1);
+    flashLcd(`READY · ${files.length} SAMPLES`);
+    fileInput.value = '';
+  });
+
+  document.querySelectorAll('.pad').forEach(pad => {
+    pad.addEventListener('dragover', e => { e.preventDefault(); pad.classList.add('drop-target'); });
+    pad.addEventListener('dragleave', () => pad.classList.remove('drop-target'));
+    pad.addEventListener('drop', async e => {
+      e.preventDefault(); pad.classList.remove('drop-target');
+      const file = e.dataTransfer.files[0];
+      if (!file || !file.type.startsWith('audio')) { flashLcd('NOT AUDIO'); return; }
+      ensureCtx();
+      await assignFileToPad(file, parseInt(pad.dataset.id));
+    });
+  });
+
+  function switchBank(bankId) {
+    if (!BANK_LABELS[bankId]) return;
+    Array.from(state.heldPads).forEach(stopHeld);
+    state.bank = bankId;
+    document.getElementById('device').dataset.bank = bankId;
+    document.querySelectorAll('.bank-led').forEach(b => {
+      b.classList.toggle('active', b.dataset.bank === bankId);
+    });
+    refreshPadLabels(); updateLcd();
+  }
+  function bankShift(dir) {
+    const idx = BANK_IDS.indexOf(state.bank);
+    switchBank(BANK_IDS[(idx + dir + 4) % 4]);
+  }
+
+  let lcdFlashTimer;
+  function updateLcd() {
+    document.getElementById('scrBank').textContent = state.bank;
+    document.getElementById('scrCat').textContent = BANK_CATS[state.bank];
+    document.getElementById('scrBpm').textContent = state.bpm.toFixed(1);
+    let info = '12 PADS';
+    if (state.holdMode) info = 'HOLD';
+    else {
+      const onMods = Object.keys(state.mods).filter(m => state.mods[m]);
+      if (onMods.length) info = onMods.map(m => m.toUpperCase()).join(' ');
+      else {
+        const onFx = Object.keys(state.fx).filter(f => state.fx[f]);
+        if (onFx.length) info = onFx.map(f => f.toUpperCase().slice(0,4)).join(' ');
+        else {
+          const customCount = state.customSamples[state.bank].size;
+          if (customCount > 0) info = `${customCount} LOADED`;
+        }
+      }
+    }
+    document.getElementById('scrInfo').textContent = info;
+  }
+
+  function flashLcd(message) {
+    const el = document.getElementById('scrInfo');
+    el.textContent = message;
+    clearTimeout(lcdFlashTimer);
+    lcdFlashTimer = setTimeout(() => { updateLcd(); }, 1400);
+  }
+
+  function setKnobValue(knob, value) {
+    value = Math.max(0, Math.min(1, value));
+    knob.dataset.value = value;
+    knob.style.setProperty('--rot', `${value * 270 - 135}deg`);
+    state.knobs[knob.dataset.knob] = value;
+    applyKnob(knob.dataset.knob, value);
+  }
+  function applyKnob(name, value) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (name === 'vol') masterGain.gain.linearRampToValueAtTime(value * 1.2, t + 0.05);
+    else if (name === 'tone') {
+      const freq = 200 * Math.pow(100, value);
+      if (!state.fx.filter) masterFilter.frequency.linearRampToValueAtTime(freq, t + 0.05);
+    }
+    else if (name === 'mix') {
+      const m = value;
+      if (state.fx.delay)  delayWet.gain.linearRampToValueAtTime(m * 0.6, t + 0.05);
+      if (state.fx.reverb) reverbWet.gain.linearRampToValueAtTime(m * 0.7, t + 0.05);
+      if (state.fx.drive)  driveWet.gain.linearRampToValueAtTime(m * 0.7, t + 0.05);
+      if (state.fx.lofi)   lofiWet.gain.linearRampToValueAtTime(m * 0.7, t + 0.05);
+      if (state.fx.comp)   compWet.gain.linearRampToValueAtTime(m * 0.8, t + 0.05);
+      if (state.fx.tape)   tapeWet.gain.linearRampToValueAtTime(m * 0.6, t + 0.05);
+      if (state.fx.wide)   wideWet.gain.linearRampToValueAtTime(m * 0.5, t + 0.05);
+    }
+  }
+
+  document.querySelectorAll('.knob').forEach(knob => {
+    setKnobValue(knob, parseFloat(knob.dataset.value));
+    let dragging = false, startY = 0, startVal = 0;
+    knob.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); ensureCtx();
+      dragging = true; knob.classList.add('active');
+      startY = e.clientY; startVal = parseFloat(knob.dataset.value);
+      try { knob.setPointerCapture(e.pointerId); } catch(_){}
+    });
+    knob.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      setKnobValue(knob, startVal + (startY - e.clientY) * 0.008);
+    });
+    const release = (e) => {
+      dragging = false; knob.classList.remove('active');
+      try { knob.releasePointerCapture(e.pointerId); } catch(_){}
+    };
+    knob.addEventListener('pointerup', release);
+    knob.addEventListener('pointercancel', release);
+    knob.addEventListener('dblclick', () => {
+      const def = { vol: 0.7, tone: 1.0, mix: 0.5, pitch: 0.5 };
+      setKnobValue(knob, def[knob.dataset.knob]);
+    });
+  });
+
+  function applyFx(fx, on) {
+    const t = ctx.currentTime; const m = state.knobs.mix;
+    if (fx === 'filter') masterFilter.frequency.linearRampToValueAtTime(on ? 700 : 200 * Math.pow(100, state.knobs.tone), t + 0.1);
+    else if (fx === 'delay')  delayWet.gain.linearRampToValueAtTime(on ? m * 0.6 : 0, t + 0.1);
+    else if (fx === 'reverb') reverbWet.gain.linearRampToValueAtTime(on ? m * 0.7 : 0, t + 0.1);
+    else if (fx === 'drive')  driveWet.gain.linearRampToValueAtTime(on ? m * 0.7 : 0, t + 0.1);
+    else if (fx === 'lofi')   lofiWet.gain.linearRampToValueAtTime(on ? m * 0.7 : 0, t + 0.1);
+    else if (fx === 'comp')   compWet.gain.linearRampToValueAtTime(on ? m * 0.8 : 0, t + 0.1);
+    else if (fx === 'tape')   tapeWet.gain.linearRampToValueAtTime(on ? m * 0.6 : 0, t + 0.1);
+    else if (fx === 'wide')   wideWet.gain.linearRampToValueAtTime(on ? m * 0.5 : 0, t + 0.1);
+  }
+
+  document.querySelectorAll('.fx-row .btn').forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); ensureCtx();
+      const fx = btn.dataset.fx;
+      state.fx[fx] = !state.fx[fx];
+      btn.classList.toggle('toggled', state.fx[fx]);
+      applyFx(fx, state.fx[fx]); updateLcd();
+    });
+  });
+
+  document.querySelectorAll('.side-buttons .btn').forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); ensureCtx();
+      const mod = btn.dataset.mod;
+      state.mods[mod] = !state.mods[mod];
+      btn.classList.toggle('toggled', state.mods[mod]);
+      updateLcd();
+    });
+  });
+
+  document.querySelectorAll('.bank-led').forEach(led => {
+    led.addEventListener('pointerdown', e => { e.preventDefault(); switchBank(led.dataset.bank); });
+  });
+
+  document.querySelectorAll('.pad').forEach(pad => {
+    pad.addEventListener('pointerdown', e => {
+      e.preventDefault(); ensureCtx();
+      trigger(parseInt(pad.dataset.id));
+    });
+  });
+
+  function toggleRec(btn) {
+    if (state.isRecording) {
+      try { state.recorder?.stop(); } catch(e){}
+      state.isRecording = false;
+      btn.classList.remove('toggled');
+      document.getElementById('recDot').classList.remove('active');
+      return;
+    }
+    ensureCtx();
+    if (!ctx) return;
+    try {
+      const dest = ctx.createMediaStreamDestination();
+      masterGain.connect(dest);
+      const mimes = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/ogg'];
+      const mime = mimes.find(m => MediaRecorder.isTypeSupported(m));
+      state.recorder = mime ? new MediaRecorder(dest.stream, { mimeType: mime }) : new MediaRecorder(dest.stream);
+      state.recChunks = [];
+      state.recorder.ondataavailable = (e) => { if (e.data && e.data.size) state.recChunks.push(e.data); };
+      state.recorder.onstop = () => {
+        if (state.recChunks.length === 0) return;
+        const blob = new Blob(state.recChunks, { type: state.recChunks[0].type || 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ext = (state.recChunks[0].type || '').includes('ogg') ? 'ogg' : 'webm';
+        a.href = url;
+        a.download = `jdub404-${Date.now()}.${ext}`;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 200);
+        flashLcd('SAVED');
+      };
+      state.recorder.start();
+      state.isRecording = true;
+      btn.classList.add('toggled');
+      document.getElementById('recDot').classList.add('active');
+    } catch (e) {
+      console.error('Recording failed', e);
+      flashLcd('REC FAIL');
+    }
+  }
+
+  document.querySelectorAll('.mode-row .btn').forEach(btn => {
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); ensureCtx();
+      const action = btn.dataset.action;
+      if (action === 'bank-prev') { bankShift(-1); flash(btn); }
+      else if (action === 'bank-next') { bankShift(1); flash(btn); }
+      else if (action === 'load') { fileInput.click(); flash(btn); }
+      else if (action === 'hold') {
+        state.holdMode = !state.holdMode;
+        btn.classList.toggle('toggled', state.holdMode);
+        if (!state.holdMode) Array.from(state.heldPads).forEach(stopHeld);
+        updateLcd();
+      } else if (action === 'tap') {
+        const now = performance.now();
+        state.tapTimes.push(now);
+        if (state.tapTimes.length > 4) state.tapTimes.shift();
+        if (state.tapTimes.length >= 2) {
+          const intervals = [];
+          for (let i = 1; i < state.tapTimes.length; i++) intervals.push(state.tapTimes[i] - state.tapTimes[i-1]);
+          const avg = intervals.reduce((a,b) => a+b, 0) / intervals.length;
+          state.bpm = Math.max(40, Math.min(220, 60000 / avg));
+          updateLcd();
+        }
+        flash(btn);
+      } else if (action === 'start') toggleDemo(btn);
+      else if (action === 'rec') toggleRec(btn);
+      else if (action === 'cue') { cueStopAll(); flash(btn); }
+    });
+  });
+
+  function toggleDemo(btn) {
+    if (state.demoTimer) {
+      clearInterval(state.demoTimer); state.demoTimer = null;
+      btn.classList.remove('toggled'); return;
+    }
+    btn.classList.add('toggled');
+    const seq = [1, 4, 2, 4, 1, 4, 3, 4, 1, 4, 2, 4, 1, 4, 11, 12];
+    let i = 0;
+    const interval = (60000 / state.bpm) / 4;
+    state.demoTimer = setInterval(() => { trigger(seq[i % seq.length]); i++; }, interval);
+  }
+
+  function flash(el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 150); }
+
+  const keyMap = {};
+  document.querySelectorAll('.pad').forEach(p => keyMap[p.dataset.key] = parseInt(p.dataset.id));
+  document.addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const key = e.key.toLowerCase();
+    if (keyMap[key]) { ensureCtx(); trigger(keyMap[key]); return; }
+    if (['1','2','3','4'].includes(key)) switchBank(BANK_IDS[parseInt(key)-1]);
+  });
+
+  refreshPadLabels(); updateLcd();
+})();
+</script>
+
+</body>
+</html>
